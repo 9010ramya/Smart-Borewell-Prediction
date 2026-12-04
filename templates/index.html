@@ -1,0 +1,1091 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI Borewell Recommendation System</title>
+
+    <link rel="stylesheet"
+          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h1>AI-Based Borewell Recommendation System</h1>
+        <p>
+            Select a location within Andhra Pradesh and provide
+            environmental information to predict borewell suitability.
+        </p>
+    </div>
+
+    <div class="form-card">
+
+        <form action="/predict" method="POST" id="predictionForm">
+
+            <!-- LOCATION SELECTION -->
+            <div class="section">
+
+                <h2>Location Selection</h2>
+
+                <p>
+                    Select a location inside Andhra Pradesh on the map.
+                    Locations outside Andhra Pradesh are not allowed.
+                </p>
+
+                <div id="map"></div>
+
+                <p class="map-help">
+                    Latitude, Longitude, Elevation and Slope are
+                    retrieved automatically.
+                </p>
+
+                <small class="map-help">
+                    Terrain data:
+                    <a href="https://open-meteo.com/en/docs/elevation-api"
+                       target="_blank" rel="noopener">
+                        Open-Meteo Elevation API
+                    </a>
+                </small>
+
+                <div class="selected-location">
+
+                    <strong>Selected Location</strong>
+
+                    <p>
+                        Latitude:
+                        <span id="selectedLatitude">Not selected</span>
+                    </p>
+
+                    <p>
+                        Longitude:
+                        <span id="selectedLongitude">Not selected</span>
+                    </p>
+
+                    <p>
+                        Elevation:
+                        <span id="selectedElevation">Not retrieved</span>
+                    </p>
+
+                    <p>
+                        Slope:
+                        <span id="selectedSlope">Not calculated</span>
+                    </p>
+
+                    <button type="button"
+                            class="clear-location-button"
+                            onclick="clearLocation()">
+                        Clear Location
+                    </button>
+
+                </div>
+
+                <!-- GROUNDWATER HISTORY -->
+                <div class="selected-location"
+                     id="groundwaterPanel"
+                     style="margin-top:18px;">
+
+                    <strong>Nearest Groundwater Monitoring Station</strong>
+
+                    <p id="groundwaterStatus">
+                        Select a point inside Andhra Pradesh.
+                    </p>
+
+                    <div id="groundwaterDetails" style="display:none;">
+
+                        <p><strong>Station:</strong>
+                            <span id="gwStation"></span>
+                        </p>
+
+                        <p><strong>District:</strong>
+                            <span id="gwDistrict"></span>
+                        </p>
+
+                        <p><strong>Distance:</strong>
+                            <span id="gwDistance"></span> km
+                        </p>
+
+                        <p><strong>Latest groundwater depth:</strong>
+                            <span id="gwLatest"></span> m
+                        </p>
+
+                        <p><strong>Latest observation:</strong>
+                            <span id="gwDate"></span>
+                        </p>
+
+                        <p><strong>Historical trend:</strong>
+                            <span id="gwTrend"></span>
+                        </p>
+
+                        <p><strong>Change:</strong>
+                            <span id="gwChange"></span>
+                        </p>
+
+                        <div id="gwAnnualHistory"
+                             style="margin-top:10px;"></div>
+
+                    </div>
+
+                    <small id="groundwaterNote">
+                        Measurements are from the nearest monitoring
+                        station, not direct measurements at the selected point.
+                    </small>
+
+                </div>
+
+            </div>
+
+            <!-- LOCATION DETAILS -->
+            <div class="section">
+
+                <h2>Location Details</h2>
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+                        <label for="latitude">Latitude</label>
+
+                        <input type="number"
+                               id="latitude"
+                               name="latitude"
+                               step="any"
+                               placeholder="Select location from map"
+                               value="{{ selected_latitude or '' }}"
+                               readonly
+                               required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="longitude">Longitude</label>
+
+                        <input type="number"
+                               id="longitude"
+                               name="longitude"
+                               step="any"
+                               placeholder="Select location from map"
+                               value="{{ selected_longitude or '' }}"
+                               readonly
+                               required>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- ENVIRONMENTAL DETAILS -->
+            <div class="section">
+
+                <h2>Environmental Details</h2>
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+                        <label for="rainfall">Rainfall (mm/year)</label>
+
+                        <input type="number"
+                               id="rainfall"
+                               name="rainfall"
+                               step="any"
+                               min="0"
+                               max="10000"
+                               placeholder="Example: 950"
+                               required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="soil_type">Soil Type</label>
+
+                        <select id="soil_type"
+                                name="soil_type"
+                                required>
+
+                            <option value="">Select Soil Type</option>
+                            <option value="Sandy">Sandy</option>
+                            <option value="Loamy">Loamy</option>
+                            <option value="Clayey">Clayey</option>
+                            <option value="Rocky">Rocky</option>
+
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="elevation">Elevation (meters)</label>
+
+                        <input type="number"
+                               id="elevation"
+                               name="elevation"
+                               step="any"
+                               placeholder="Select location from map"
+                               value="{{ selected_elevation or '' }}"
+                               readonly
+                               required>
+
+                        <small id="elevationStatus">
+                            Select a location on the map.
+                        </small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="soil_permeability">
+                            Soil Permeability
+                        </label>
+
+                        <select id="soil_permeability"
+                                name="soil_permeability"
+                                required>
+
+                            <option value="">
+                                Select Soil Permeability
+                            </option>
+
+                            <option value="Low">Low</option>
+                            <option value="Medium">Medium</option>
+                            <option value="High">High</option>
+
+                        </select>
+
+                        <small>
+                            Indicates how easily water passes through soil.
+                        </small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="slope">Slope (degrees)</label>
+
+                        <input type="number"
+                               id="slope"
+                               name="slope"
+                               step="any"
+                               min="0"
+                               max="90"
+                               placeholder="Calculated automatically"
+                               value="{{ selected_slope or '' }}"
+                               readonly
+                               required>
+
+                        <small id="slopeStatus">
+                            Select a location on the map.
+                        </small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="land_use">Land Use</label>
+
+                        <select id="land_use"
+                                name="land_use"
+                                required>
+
+                            <option value="">Select Land Use</option>
+                            <option value="Agricultural">Agricultural</option>
+                            <option value="Forest">Forest</option>
+                            <option value="Barren">Barren</option>
+                            <option value="Urban">Urban</option>
+
+                        </select>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <button type="submit"
+                    class="predict-button"
+                    id="predictButton"
+                    disabled>
+                Predict Borewell Suitability
+            </button>
+
+            <p id="predictionStatus" class="map-help">
+                Wait for the Andhra Pradesh boundary map to load.
+            </p>
+
+        </form>
+
+    </div>
+
+    <!-- ERROR -->
+    {% if error %}
+    <div class="result-card error-card">
+        <h2>Error</h2>
+        <p>{{ error }}</p>
+    </div>
+    {% endif %}
+
+    <!-- PREDICTION RESULT -->
+    {% if prediction %}
+    <div class="result-card {{ prediction_class }}">
+
+        <h2>Prediction Result</h2>
+
+        <div class="prediction">
+            {% if prediction == "High" %}
+                HIGH SUITABILITY
+            {% elif prediction == "Medium" %}
+                MEDIUM SUITABILITY
+            {% else %}
+                LOW SUITABILITY
+            {% endif %}
+        </div>
+
+        <p class="prediction-description">
+            {% if prediction == "High" %}
+                The selected location appears highly suitable
+                for borewell development.
+            {% elif prediction == "Medium" %}
+                The selected location appears moderately suitable
+                for borewell development.
+            {% else %}
+                The selected location appears less suitable
+                for borewell development.
+            {% endif %}
+        </p>
+
+        {% if confidence is not none %}
+        <div class="confidence-section">
+
+            <div class="confidence-header">
+                <strong>Model Confidence</strong>
+                <strong>{{ confidence }}%</strong>
+            </div>
+
+            <div class="confidence-bar">
+                <div class="confidence-fill"
+                     style="width:{{ confidence }}%;">
+                </div>
+            </div>
+
+        </div>
+        {% endif %}
+
+        {% if recommendation %}
+        <div class="recommendation">
+            <h3>Recommendation</h3>
+            <p>{{ recommendation }}</p>
+        </div>
+        {% endif %}
+
+        {% if input_summary %}
+        <div class="input-summary">
+
+            <h3>Input Summary</h3>
+
+            <div class="summary-grid">
+
+                <div class="summary-item">
+                    <span>Latitude</span>
+                    <strong>{{ "%.6f"|format(input_summary.latitude) }}</strong>
+                </div>
+
+                <div class="summary-item">
+                    <span>Longitude</span>
+                    <strong>{{ "%.6f"|format(input_summary.longitude) }}</strong>
+                </div>
+
+                <div class="summary-item">
+                    <span>Rainfall</span>
+                    <strong>{{ input_summary.rainfall }} mm/year</strong>
+                </div>
+
+                <div class="summary-item">
+                    <span>Soil Type</span>
+                    <strong>{{ input_summary.soil_type }}</strong>
+                </div>
+
+                <div class="summary-item">
+                    <span>Elevation</span>
+                    <strong>{{ input_summary.elevation }} meters</strong>
+                </div>
+
+                <div class="summary-item">
+                    <span>Soil Permeability</span>
+                    <strong>{{ input_summary.soil_permeability }}</strong>
+                </div>
+
+                <div class="summary-item">
+                    <span>Slope</span>
+                    <strong>{{ input_summary.slope }} degrees</strong>
+                </div>
+
+                <div class="summary-item">
+                    <span>Land Use</span>
+                    <strong>{{ input_summary.land_use }}</strong>
+                </div>
+
+            </div>
+        </div>
+        {% endif %}
+
+    </div>
+    {% endif %}
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// ========================================================
+// MAP INITIALIZATION
+// ========================================================
+
+const map = L.map("map").setView([16.5, 80.6], 7);
+
+L.tileLayer(
+    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors"
+    }
+).addTo(map);
+
+// ========================================================
+// AP BOUNDARY VARIABLES
+// ========================================================
+// ========================================================
+// AP GEOGRAPHICAL DETAILS LAYER
+// ========================================================
+
+
+let apFeatures = [];
+let apBoundaryReady = false;
+let marker = null;
+let locationRequestId = 0;
+
+const predictButton = document.getElementById("predictButton");
+const predictionStatus = document.getElementById("predictionStatus");
+
+
+// ========================================================
+// POINT INSIDE POLYGON
+// ========================================================
+
+function pointInRing(longitude, latitude, ring) {
+
+    let inside = false;
+
+    for (let i = 0, j = ring.length - 1;
+         i < ring.length;
+         j = i++) {
+
+        const xi = ring[i][0];
+        const yi = ring[i][1];
+
+        const xj = ring[j][0];
+        const yj = ring[j][1];
+
+        const intersects =
+            ((yi > latitude) !== (yj > latitude)) &&
+            (longitude <
+                (xj - xi) * (latitude - yi) / (yj - yi) + xi);
+
+        if (intersects) {
+            inside = !inside;
+        }
+    }
+
+    return inside;
+}
+
+
+// ========================================================
+// CHECK POINT INSIDE AP GEOJSON
+// ========================================================
+
+function pointInPolygon(longitude, latitude, polygon) {
+
+    if (!polygon || polygon.length === 0) {
+        return false;
+    }
+
+    const outerRing = polygon[0];
+
+    if (!pointInRing(longitude, latitude, outerRing)) {
+        return false;
+    }
+
+    // Exclude polygon holes
+    for (let i = 1; i < polygon.length; i++) {
+
+        if (pointInRing(longitude, latitude, polygon[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+function isInsideAP(latitude, longitude) {
+
+    if (!apBoundaryReady || !apFeatures.length) {
+        return false;
+    }
+
+    for (const feature of apFeatures) {
+
+        const geometry = feature.geometry;
+
+        if (!geometry) {
+            continue;
+        }
+
+        if (geometry.type === "Polygon") {
+
+            if (pointInPolygon(
+                longitude,
+                latitude,
+                geometry.coordinates
+            )) {
+                return true;
+            }
+
+        } else if (geometry.type === "MultiPolygon") {
+
+            for (const polygon of geometry.coordinates) {
+
+                if (pointInPolygon(
+                    longitude,
+                    latitude,
+                    polygon
+                )) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+
+// ========================================================
+// LOAD ANDHRA PRADESH DISTRICT BOUNDARIES
+// ========================================================
+
+fetch("/static/geojson/andhra_pradesh_districts.geojson")
+
+    .then(response => {
+
+        if (!response.ok) {
+            throw new Error("Andhra Pradesh GeoJSON file not found.");
+        }
+
+        return response.json();
+    })
+
+    .then(data => {
+
+        if (!data.features || !data.features.length) {
+            throw new Error("No Andhra Pradesh boundary features found.");
+        }
+
+        apFeatures = data.features;
+
+        const districtLayer = L.geoJSON(data, {
+
+            style: {
+                color: "#1565C0",
+                weight: 2,
+                fillColor: "#64B5F6",
+                fillOpacity: 0.08
+            },
+
+            onEachFeature: function(feature, layer) {
+
+                const properties = feature.properties || {};
+
+                const district =
+                    properties.DISTRICT ||
+                    properties.district ||
+                    properties.NAME_2 ||
+                    "Andhra Pradesh District";
+
+                layer.bindPopup("<strong>" + district + "</strong>");
+            }
+        }).addTo(map);
+
+        map.fitBounds(districtLayer.getBounds());
+
+        apBoundaryReady = true;
+
+        predictionStatus.textContent =
+            "Andhra Pradesh map loaded. Select a point inside the blue boundary.";
+
+        console.log("Andhra Pradesh boundaries loaded.");
+
+    })
+
+    .catch(error => {
+
+        console.error("AP boundary error:", error);
+
+        predictionStatus.textContent =
+            "Map boundary could not load. Prediction is disabled.";
+
+        predictButton.disabled = true;
+
+        alert(
+            "Andhra Pradesh map boundary could not load. " +
+            "Please check the GeoJSON file."
+        );
+    });
+
+
+// ========================================================
+// LOAD GROUNDWATER STATIONS
+// ========================================================
+
+fetch("/api/groundwater-stations")
+
+    .then(response => {
+
+        if (!response.ok) {
+            throw new Error("Groundwater station API failed.");
+        }
+
+        return response.json();
+    })
+
+    .then(data => {
+
+        if (!data.success) {
+            throw new Error(data.error || "Station data unavailable.");
+        }
+
+        const stationLayer = L.layerGroup();
+
+        data.stations.forEach(station => {
+
+            // Only display stations inside AP boundary
+            if (!isInsideAP(station.latitude, station.longitude)) {
+                return;
+            }
+
+            const popupContent = `
+                <strong>${station.station}</strong><br>
+                District: ${station.district}<br>
+                Tehsil: ${station.tehsil}<br>
+                Block: ${station.block}<br>
+                Village: ${station.village}<br>
+                Groundwater Level: ${station.groundwater_level} m<br>
+                Observation Date: ${station.date}
+            `;
+
+            L.circleMarker(
+                [station.latitude, station.longitude],
+                {
+                    radius: 5,
+                    color: "#B71C1C",
+                    fillColor: "#F44336",
+                    fillOpacity: 0.8,
+                    weight: 1
+                }
+            )
+            .bindPopup(popupContent)
+            .addTo(stationLayer);
+
+        });
+
+        stationLayer.addTo(map);
+
+        console.log(
+            "Andhra Pradesh groundwater stations loaded:",
+            data.total_stations
+        );
+
+    })
+
+    .catch(error => {
+        console.error("Groundwater station error:", error);
+    });
+
+
+// ========================================================
+// GROUNDWATER HISTORY
+// ========================================================
+
+async function loadGroundwaterHistory(latitude, longitude) {
+
+    const status = document.getElementById("groundwaterStatus");
+    const details = document.getElementById("groundwaterDetails");
+    const note = document.getElementById("groundwaterNote");
+
+    status.textContent = "Searching for nearest groundwater station...";
+    details.style.display = "none";
+
+    try {
+
+        const response = await fetch(
+            `/groundwater-data?latitude=${latitude}&longitude=${longitude}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "Groundwater lookup failed.");
+        }
+
+        document.getElementById("gwStation").textContent = data.station;
+        document.getElementById("gwDistrict").textContent = data.district;
+        document.getElementById("gwDistance").textContent = data.distance_km;
+        document.getElementById("gwLatest").textContent =
+            data.latest_groundwater_depth_m;
+        document.getElementById("gwDate").textContent =
+            data.latest_observation_date;
+        document.getElementById("gwTrend").textContent = data.trend;
+
+        document.getElementById("gwChange").textContent =
+            data.change_m === null ? "Not available" : data.change_m + " m";
+
+        const history = document.getElementById("gwAnnualHistory");
+
+        history.replaceChildren();
+
+        const heading = document.createElement("strong");
+        heading.textContent = "Annual median groundwater depth";
+
+        history.appendChild(heading);
+
+        const list = document.createElement("ul");
+
+        data.annual_medians.forEach(item => {
+
+            const li = document.createElement("li");
+
+            li.textContent =
+                `${item.year}: ${item.median_depth_m} m`;
+
+            list.appendChild(li);
+        });
+
+        history.appendChild(list);
+
+        details.style.display = "block";
+
+        status.textContent =
+            `Nearest station found (${data.observation_count} observations).`;
+
+        note.textContent = data.data_note;
+
+    } catch (error) {
+
+        status.textContent = error.message;
+
+        note.textContent =
+            "No groundwater measurement has been assumed for this point.";
+    }
+}
+
+
+// ========================================================
+// MAP CLICK - AP ONLY
+// ========================================================
+
+map.getContainer().addEventListener("click", async function(domEvent) {
+
+    const latlng = map.mouseEventToLatLng(domEvent);
+
+    const latitude = latlng.lat;
+    const longitude = latlng.lng;
+
+    console.log("MAP CLICK WORKING:", latitude, longitude);
+
+    // Boundary must be loaded first
+    if (!apBoundaryReady) {
+
+        alert("Please wait until Andhra Pradesh map loads.");
+
+        return;
+    }
+
+    // Reject every point outside Andhra Pradesh
+    if (!isInsideAP(latitude, longitude)) {
+
+        clearLocation();
+
+        alert(
+            "Location not allowed! Please select a location " +
+            "inside Andhra Pradesh only."
+        );
+
+        predictionStatus.textContent =
+            "Only Andhra Pradesh locations are allowed.";
+
+        return;
+    }
+    console.log("PASSED AP VALIDATION");
+
+    const formattedLatitude = latitude.toFixed(6);
+    const formattedLongitude = longitude.toFixed(6);
+
+    // Save coordinates only after AP validation
+    document.getElementById("latitude").value = formattedLatitude;
+    document.getElementById("longitude").value = formattedLongitude;
+
+    document.getElementById("selectedLatitude").textContent =
+        formattedLatitude;
+
+    document.getElementById("selectedLongitude").textContent =
+        formattedLongitude;
+
+    // Remove previous marker
+    if (marker !== null) {
+        map.removeLayer(marker);
+        marker = null;
+    }
+
+    marker = L.marker([latitude, longitude]).addTo(map);
+
+    marker.bindPopup(
+        "<strong>Andhra Pradesh Selected Location</strong><br>" +
+        "Latitude: " + formattedLatitude + "<br>" +
+        "Longitude: " + formattedLongitude
+    ).openPopup();
+
+    // Load groundwater history for the selected AP location
+    loadGroundwaterHistory(formattedLatitude, formattedLongitude);
+
+    // Terrain fields
+    const elevationField = document.getElementById("elevation");
+    const slopeField = document.getElementById("slope");
+
+    const elevationStatus = document.getElementById("elevationStatus");
+    const slopeStatus = document.getElementById("slopeStatus");
+
+    const selectedElevation = document.getElementById("selectedElevation");
+    const selectedSlope = document.getElementById("selectedSlope");
+
+    const thisRequestId = ++locationRequestId;
+
+    elevationField.value = "";
+    slopeField.value = "";
+
+    predictButton.disabled = true;
+
+    elevationStatus.textContent = "Getting elevation...";
+    slopeStatus.textContent = "Calculating slope...";
+
+    selectedElevation.textContent = "Loading...";
+    selectedSlope.textContent = "Calculating...";
+
+    predictionStatus.textContent =
+        "Retrieving terrain information for selected AP location.";
+
+   console.log("Calling location-data API:", formattedLatitude, formattedLongitude);
+        
+   try {
+
+        const response = await fetch(
+            `/location-data?latitude=${formattedLatitude}&longitude=${formattedLongitude}`
+        );
+
+        const data = await response.json();
+
+        // Ignore old requests if user selected another point
+        if (thisRequestId !== locationRequestId) {
+            return;
+        }
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "Terrain data unavailable.");
+        }
+
+        // Recheck AP boundary before accepting returned values
+        if (!isInsideAP(latitude, longitude)) {
+            throw new Error("Selected location is outside Andhra Pradesh.");
+        }
+
+        const elevation = Number(data.elevation);
+        const slope = Number(data.slope);
+
+        if (!Number.isFinite(elevation) || !Number.isFinite(slope)) {
+            throw new Error("Invalid elevation or slope returned.");
+        }
+
+        elevationField.value = elevation;
+        slopeField.value = slope;
+
+        selectedElevation.textContent = elevation + " meters";
+        selectedSlope.textContent = slope + " degrees";
+
+        elevationStatus.textContent =
+            "Elevation retrieved automatically.";
+
+        slopeStatus.textContent =
+            "Slope calculated automatically.";
+
+        marker.setPopupContent(
+            "<strong>Andhra Pradesh Selected Location</strong><br>" +
+            "Latitude: " + formattedLatitude + "<br>" +
+            "Longitude: " + formattedLongitude + "<br>" +
+            "Elevation: " + elevation + " meters<br>" +
+            "Slope: " + slope + " degrees"
+        );
+
+        predictButton.disabled = false;
+
+        predictionStatus.textContent =
+            "Valid Andhra Pradesh location. You can now submit your prediction.";
+
+    } catch (error) {
+
+        if (thisRequestId !== locationRequestId) {
+            return;
+        }
+
+        console.error("Terrain data error:", error);
+
+        elevationField.value = "";
+        slopeField.value = "";
+
+        selectedElevation.textContent = "Unable to retrieve";
+        selectedSlope.textContent = "Unable to calculate";
+
+        elevationStatus.textContent = error.message;
+        slopeStatus.textContent = error.message;
+
+        predictButton.disabled = true;
+
+        predictionStatus.textContent =
+            "Prediction disabled because terrain data is unavailable.";
+    }
+
+});
+
+
+// ========================================================
+// CLEAR LOCATION
+// ========================================================
+
+function clearLocation() {
+
+    locationRequestId++;
+
+    if (marker !== null) {
+        map.removeLayer(marker);
+        marker = null;
+    }
+
+    document.getElementById("latitude").value = "";
+    document.getElementById("longitude").value = "";
+
+    document.getElementById("elevation").value = "";
+    document.getElementById("slope").value = "";
+
+    document.getElementById("selectedLatitude").textContent =
+        "Not selected";
+
+    document.getElementById("selectedLongitude").textContent =
+        "Not selected";
+
+    document.getElementById("selectedElevation").textContent =
+        "Not retrieved";
+
+    document.getElementById("selectedSlope").textContent =
+        "Not calculated";
+
+    document.getElementById("elevationStatus").textContent =
+        "Select a location on the map.";
+
+    document.getElementById("slopeStatus").textContent =
+        "Select a location on the map.";
+
+    document.getElementById("groundwaterStatus").textContent =
+        "Select a point inside Andhra Pradesh.";
+
+    document.getElementById("groundwaterDetails").style.display =
+        "none";
+
+    predictButton.disabled = true;
+
+    predictionStatus.textContent =
+        "Select a valid location inside Andhra Pradesh.";
+}
+
+
+// ========================================================
+// FORM SUBMISSION VALIDATION
+// ========================================================
+
+document.getElementById("predictionForm").addEventListener(
+    "submit",
+    function(event) {
+
+        const latitude = Number(
+            document.getElementById("latitude").value
+        );
+
+        const longitude = Number(
+            document.getElementById("longitude").value
+        );
+
+        const elevation = document.getElementById("elevation").value;
+        const slope = document.getElementById("slope").value;
+
+        if (!apBoundaryReady) {
+
+            event.preventDefault();
+
+            alert("Andhra Pradesh boundary is not loaded.");
+
+            return;
+        }
+
+        if (
+            !Number.isFinite(latitude) ||
+            !Number.isFinite(longitude) ||
+            !isInsideAP(latitude, longitude)
+        ) {
+
+            event.preventDefault();
+
+            alert(
+                "Prediction is allowed only within Andhra Pradesh."
+            );
+
+            return;
+        }
+
+        if (elevation === "" || slope === "") {
+
+            event.preventDefault();
+
+            alert(
+                "Please wait until elevation and slope are retrieved."
+            );
+
+            return;
+        }
+
+        if (predictButton.disabled) {
+
+            event.preventDefault();
+
+            alert("Please select a valid Andhra Pradesh location.");
+
+            return;
+        }
+
+    }
+);
+
+
+// ========================================================
+// MAP DISPLAY FIX
+// ========================================================
+
+setTimeout(function() {
+    map.invalidateSize();
+}, 300);
+
+</script>
+
+</body>
+</html>

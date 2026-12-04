@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.pyc
+.env
+
+.vscode/
+
+data/prediction_history.db
+static/css/geojson/
